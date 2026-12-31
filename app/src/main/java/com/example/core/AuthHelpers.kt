@@ -35,7 +35,6 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
-import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -49,6 +48,31 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+
+
+/**
+ * Reads the Google OAuth web client ID when the Google Services plugin
+ * has generated it from app/google-services.json.
+ *
+ * Using getIdentifier avoids a compile-time R reference when that resource
+ * is not generated (for example, in builds without Firebase configuration).
+ */
+private fun getGoogleWebClientId(context: Context): String? {
+    return try {
+        val resourceId = context.resources.getIdentifier(
+            "default_web_client_id",
+            "string",
+            context.packageName,
+        )
+        if (resourceId == 0) {
+            null
+        } else {
+            context.getString(resourceId).takeIf { it.isNotBlank() }
+        }
+    } catch (_: Exception) {
+        null
+    }
+}
 
 private tailrec fun Context?.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -71,9 +95,7 @@ fun attemptAutoSignIn(
         onUnauthenticated()
         return
     }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
+    val clientId = getGoogleWebClientId(context) ?: run {
         onUnauthenticated()
         return
     }
@@ -117,10 +139,8 @@ fun onGoogleSignInClicked(
         onAuthError("تعذّر بدء تسجيل الدخول بدون نافذة نشاط صالحة.")
         return
     }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
-        onAuthError("إعدادات Google Sign-In غير مكتملة (default_web_client_id غير موجود).")
+    val clientId = getGoogleWebClientId(context) ?: run {
+        onAuthError("إعدادات تسجيل الدخول عبر Google غير مكتملة. أضف ملف google-services.json الصحيح إلى مجلد app.")
         return
     }
     val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()

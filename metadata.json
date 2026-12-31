@@ -1,0 +1,6 @@
+{
+  "name": "JAD جاد",
+  "description": "تطبيق تعلّم اللغات المتعددة بواجهة عربية مع المعلمين الذكيين إيهاب ووئام، يدعم 6 لغات ومستويات A1–C2 والمحادثة والنطق.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

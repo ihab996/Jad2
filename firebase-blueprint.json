@@ -1,0 +1,190 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Learner account state and active preferences across all languages.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "displayName": { "type": "string", "description": "Public learner name shown in app and ranking." },
+        "activeLanguage": { "type": "string", "description": "ISO language code currently active (e.g. en, nl, fr, el, de, es)." },
+        "enrolledLanguages": { "type": "array", "description": "List of language codes added to this account." },
+        "preferredTutor": { "type": "string", "enum": ["ihab", "weam"], "description": "Active virtual AI tutor." },
+        "dailyGoalMinutes": { "type": "integer", "description": "Daily study goal in minutes (5-120)." },
+        "xp": { "type": "integer", "description": "Cumulative experience points." },
+        "coins": { "type": "integer", "description": "Virtual coins earned from lessons and challenges." },
+        "streakDays": { "type": "integer", "description": "Consecutive active learning days." },
+        "lastActiveDay": { "type": "string", "description": "YYYY-MM-DD local date string of last completed activity." },
+        "photoUrl": { "type": "string", "description": "Optional avatar URL." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "displayName", "activeLanguage", "enrolledLanguages", "preferredTutor", "dailyGoalMinutes", "xp", "coins", "streakDays", "createdAt", "updatedAt"]
+    },
+    "LanguageProgress": {
+      "title": "LanguageProgress",
+      "description": "Per-language CEFR level (A1-C2), completed lessons, units, quizzes, and 8 skill scores.",
+      "type": "object",
+      "properties": {
+        "languageCode": { "type": "string", "description": "Language ISO code matching document ID." },
+        "currentLevel": { "type": "string", "enum": ["A1", "A2", "B1", "B2", "C1", "C2"], "description": "Active CEFR level." },
+        "xp": { "type": "integer", "description": "XP earned in this language." },
+        "completedLessonIds": { "type": "array", "description": "IDs of completed lessons." },
+        "completedUnitIds": { "type": "array", "description": "IDs of completed units." },
+        "passedQuizIds": { "type": "array", "description": "IDs of passed unit or level quizzes." },
+        "skillScores": { "type": "object", "description": "Scores 0-100 across the 8 skills." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp." }
+      },
+      "required": ["languageCode", "currentLevel", "xp", "completedLessonIds", "completedUnitIds", "passedQuizIds", "createdAt", "updatedAt"]
+    },
+    "MistakeRecord": {
+      "title": "MistakeRecord",
+      "description": "Mistake recorded from lessons, quizzes, or AI tutor reviews for spaced revision and weakness drills.",
+      "type": "object",
+      "properties": {
+        "languageCode": { "type": "string" },
+        "skill": { "type": "string", "enum": ["vocabulary", "grammar", "listening", "speaking", "writing", "conversation", "reading", "translation"] },
+        "promptText": { "type": "string" },
+        "userAnswer": { "type": "string" },
+        "correctAnswer": { "type": "string" },
+        "explanationAr": { "type": "string" },
+        "missCount": { "type": "integer" },
+        "resolved": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["languageCode", "skill", "promptText", "userAnswer", "correctAnswer", "explanationAr", "missCount", "resolved", "createdAt", "updatedAt"]
+    },
+    "FlashcardRecord": {
+      "title": "FlashcardRecord",
+      "description": "User spaced-repetition flashcard per language.",
+      "type": "object",
+      "properties": {
+        "languageCode": { "type": "string" },
+        "frontText": { "type": "string" },
+        "backArabic": { "type": "string" },
+        "phoneticHint": { "type": "string" },
+        "exampleSentence": { "type": "string" },
+        "masteryBox": { "type": "integer" },
+        "nextReviewAtMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["languageCode", "frontText", "backArabic", "masteryBox", "nextReviewAtMs", "createdAt", "updatedAt"]
+    },
+    "TutorSession": {
+      "title": "TutorSession",
+      "description": "Metadata for an AI tutoring or daily-life roleplay session with Ihab or Weam.",
+      "type": "object",
+      "properties": {
+        "tutorId": { "type": "string", "enum": ["ihab", "weam"] },
+        "languageCode": { "type": "string" },
+        "level": { "type": "string", "enum": ["A1", "A2", "B1", "B2", "C1", "C2"] },
+        "mode": { "type": "string", "enum": ["tutor_chat", "grammar", "pronunciation", "listening", "scenario", "weakness_drill"] },
+        "topicTitleAr": { "type": "string" },
+        "scenarioKey": { "type": "string" },
+        "lastMessagePreview": { "type": "string" },
+        "messageCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tutorId", "languageCode", "level", "mode", "topicTitleAr", "messageCount", "createdAt", "updatedAt"]
+    },
+    "TutorMessage": {
+      "title": "TutorMessage",
+      "description": "Individual user or AI tutor turn with optional Arabic explanation and pronunciation score.",
+      "type": "object",
+      "properties": {
+        "sender": { "type": "string", "enum": ["user", "tutor"] },
+        "tutorId": { "type": "string", "enum": ["ihab", "weam"] },
+        "text": { "type": "string" },
+        "correctedText": { "type": "string" },
+        "arabicExplanation": { "type": "string" },
+        "pronunciationScore": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sender", "tutorId", "text", "createdAt"]
+    },
+    "BadgeRecord": {
+      "title": "BadgeRecord",
+      "description": "Achievement badge unlocked by the learner.",
+      "type": "object",
+      "properties": {
+        "badgeKey": { "type": "string" },
+        "titleAr": { "type": "string" },
+        "unlockedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["badgeKey", "titleAr", "unlockedAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Non-PII public leaderboard projection for weekly rankings.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "activeLanguage": { "type": "string" },
+        "weeklyXp": { "type": "integer" },
+        "streakDays": { "type": "integer" },
+        "badgeCount": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "activeLanguage", "weeklyXp", "streakDays", "badgeCount", "updatedAt"]
+    },
+    "CurriculumLanguage": {
+      "title": "CurriculumLanguage",
+      "description": "Admin-managed extensible language definition allowing new languages without app rebuild.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "nameAr": { "type": "string" },
+        "nativeName": { "type": "string" },
+        "flagEmoji": { "type": "string" },
+        "localeTag": { "type": "string" },
+        "accentHex": { "type": "string" },
+        "enabled": { "type": "boolean" },
+        "sortOrder": { "type": "integer" }
+      },
+      "required": ["code", "nameAr", "nativeName", "flagEmoji", "localeTag", "enabled", "sortOrder"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "Private learner profile document scoped to owner UID."
+    },
+    "/users/{userId}/languageProgress/{langCode}": {
+      "schema": { "$ref": "LanguageProgress" },
+      "description": "Per-language CEFR A1-C2 progression, completed lessons/units/quizzes, and 8 skill scores."
+    },
+    "/users/{userId}/mistakes/{mistakeId}": {
+      "schema": { "$ref": "MistakeRecord" },
+      "description": "Personal mistake log for review and AI-generated weakness drills."
+    },
+    "/users/{userId}/flashcards/{cardId}": {
+      "schema": { "$ref": "FlashcardRecord" },
+      "description": "Spaced-repetition flashcards owned by the user."
+    },
+    "/users/{userId}/tutorSessions/{sessionId}": {
+      "schema": { "$ref": "TutorSession" },
+      "description": "AI tutor sessions with Ihab or Weam."
+    },
+    "/users/{userId}/tutorSessions/{sessionId}/messages/{messageId}": {
+      "schema": { "$ref": "TutorMessage" },
+      "description": "Messages inside an AI tutor session."
+    },
+    "/users/{userId}/badges/{badgeId}": {
+      "schema": { "$ref": "BadgeRecord" },
+      "description": "Achievement badges unlocked by the learner."
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "LeaderboardEntry" },
+      "description": "Public non-PII weekly learner rankings."
+    },
+    "/curriculumLanguages/{langCode}": {
+      "schema": { "$ref": "CurriculumLanguage" },
+      "description": "Read-only CMS registry of supported languages and extensible A1-C2 modules."
+    }
+  }
+}

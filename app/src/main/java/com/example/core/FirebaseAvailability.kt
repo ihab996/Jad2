@@ -140,13 +140,19 @@ fun hasGoogleServicesResources(context: Context): Boolean =
     missingGoogleServicesResources(context).isEmpty()
 
 /**
- * Converts low-level Firebase / network exceptions into clear Arabic user-facing messages.
+ * Converts low-level Firebase / network exceptions into clear Arabic user-facing messages
+ * while preserving a concise diagnostic code when attestation or key checks fail.
  */
 fun friendlyFirebaseAiError(error: Throwable, fallback: String): String {
-    val combined = generateSequence(error) { it.cause }
-        .mapNotNull { it.message }
-        .joinToString(" | ")
-        .lowercase()
+    val rawChain = generateSequence(error) { it.cause }
+        .mapNotNull { it.message?.trim()?.takeIf(String::isNotEmpty) }
+        .toList()
+    val combined = rawChain.joinToString(" | ").lowercase()
+    Log.e(FIREBASE_TAG, "Firebase AI error details: ${rawChain.joinToString(" | ")}", error)
+
+    val shortDetail = rawChain.lastOrNull()
+        ?.replace(Regex("\\s+"), " ")
+        ?.take(120)
 
     return when {
         "default firebaseapp is not initialized" in combined ||
@@ -155,12 +161,29 @@ fun friendlyFirebaseAiError(error: Throwable, fallback: String): String {
             "غير مهيّأة في هذه النسخة" in combined -> {
             "خدمة الذكاء الاصطناعي (Firebase) غير مهيّأة في هذه النسخة من التطبيق. تأكد من تضمين ملف app/google-services.json عند البناء لتفعيل المعلم الذكي، بينما تعمل الدروس والقاموس والبطاقات محلياً كالمعتاد."
         }
+        "service_disabled" in combined ||
+            "has not been used" in combined ||
+            "api has not been used" in combined ||
+            "vertex ai" in combined && "disabled" in combined -> {
+            "خدمة Firebase AI Logic غير مفعّلة في مشروع Firebase (${shortDetail ?: "SERVICE_DISABLED"})."
+        }
+        "api_key_invalid" in combined ||
+            "api key not valid" in combined ||
+            "requests from this android client application" in combined ||
+            "caller does not have permission" in combined && "blocked" in combined -> {
+            "مفتاح Firebase API أو بصمة التوقيع (SHA-1) مرفوضة لهذه النسخة. (${shortDetail ?: "API_KEY"})"
+        }
         "app check" in combined ||
-            "permission_denied" in combined ||
+            "attestation" in combined ||
+            "appcheck" in combined ||
+            "placeholder token" in combined -> {
+            "فشل التحقق عبر Firebase App Check لهذه النسخة (${shortDetail ?: "403"}). تأكد من تثبيت آخر نسخة APK محدثة وأن الاتصال بالإنترنت مستقر."
+        }
+        "permission_denied" in combined ||
             "403" in combined ||
             "api key" in combined ||
             "api_key" in combined -> {
-            "تعذّر التحقق من صلاحية Firebase AI (App Check أو المفتاح). تأكد من تثبيت النسخة المبنية مع app/google-services.json ومن اتصال الإنترنت."
+            "تعذّر التحقق من صلاحية Firebase AI (403). السبب التقني: ${shortDetail ?: "Access denied"}"
         }
         "429" in combined ||
             "quota" in combined ||

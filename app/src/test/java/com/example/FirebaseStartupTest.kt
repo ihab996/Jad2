@@ -147,4 +147,15 @@ class FirebaseStartupTest {
             Dispatchers.resetMain()
         }
     }
+
+    @Test
+    fun `friendlyFirebaseAiError distinguishes App Check and SHA-1 API key failures`() {
+        val appCheckErr = IllegalStateException("App Check token is invalid (403)")
+        val appCheckMsg = friendlyFirebaseAiError(appCheckErr, "fallback")
+        assertTrue("Expected App Check diagnostic", appCheckMsg.contains("App Check"))
+
+        val keyErr = IllegalStateException("Requests from this Android client application com.aistudio.jadlang.qktvrm are blocked.")
+        val keyMsg = friendlyFirebaseAiError(keyErr, "fallback")
+        assertTrue("Expected SHA-1/API key diagnostic", keyMsg.contains("SHA-1"))
+    }
 }

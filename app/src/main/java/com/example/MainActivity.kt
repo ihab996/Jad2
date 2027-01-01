@@ -284,7 +284,7 @@ private fun AuthenticatedJadApp(
         if (isGuestSession) {
             GuestLearningStore(appContext)
         } else {
-            val db = FirebaseFirestore.getInstance(appContext.getString(R.string.firestore_database_id))
+            val db = FirebaseFirestore.getInstance()
             LearningRepository(db)
         }
     }
@@ -292,7 +292,7 @@ private fun AuthenticatedJadApp(
         if (isGuestSession) {
             LocalCurriculumSource()
         } else {
-            val db = FirebaseFirestore.getInstance(appContext.getString(R.string.firestore_database_id))
+            val db = FirebaseFirestore.getInstance()
             HybridCurriculumRepository(db)
         }
     }

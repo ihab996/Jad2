@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.AiGradedStory
+import com.example.core.friendlyFirebaseAiError
 import com.example.data.AiTutorService
 import com.example.data.AiWritingFeedback
 import com.example.domain.model.CefrLevel
@@ -220,7 +221,7 @@ private fun StoryStudioContent(
                 throw e
             } catch (e: Exception) {
                 Log.e(STUDIO_TAG, "Story generation failed", e)
-                errorMsg = e.localizedMessage ?: "تعذّر تأليف القصة الآن."
+                errorMsg = friendlyFirebaseAiError(e, "تعذّر تأليف القصة الآن.")
             } finally {
                 loading = false
             }
@@ -495,7 +496,7 @@ private fun WritingCoachContent(
                 throw e
             } catch (e: Exception) {
                 Log.e(STUDIO_TAG, "Writing review failed", e)
-                errorMsg = e.localizedMessage ?: "تعذّر تقييم الكتابة حالياً."
+                errorMsg = friendlyFirebaseAiError(e, "تعذّر تقييم الكتابة حالياً.")
             } finally {
                 loading = false
             }

@@ -332,7 +332,7 @@ private fun AuthenticatedJadApp(
             HybridCurriculumRepository(firestoreDb)
         }
     }
-    val aiTutorService = remember { AiTutorService() }
+    val aiTutorService = remember(appContext) { AiTutorService(appContext) }
     val speechController = remember(appContext) { SpeechController(appContext) }
     val dailyQuestsStore = remember(appContext, currentUserId) { DailyQuestsStore(appContext, currentUserId) }
     val dailyQuests by dailyQuestsStore.quests.collectAsStateWithLifecycle()

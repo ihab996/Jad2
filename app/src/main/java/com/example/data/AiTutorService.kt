@@ -1,6 +1,10 @@
 package com.example.data
 
+import android.content.Context
 import android.util.Log
+import com.example.core.ensureFirebaseInitialized
+import com.example.core.friendlyFirebaseAiError
+import com.example.core.hasGoogleServicesResources
 import com.example.data.lexicon.LexiconEntry
 import com.example.data.lexicon.LexiconEntryType
 import com.example.domain.model.CefrLevel
@@ -88,7 +92,9 @@ data class AiWritingFeedback(
     val highlights: List<WritingHighlight>,
 )
 
-class AiTutorService {
+class AiTutorService(
+    private val appContext: Context? = null,
+) {
 
     private val tutorReplySchema = Schema.obj(
         properties = mapOf(
@@ -296,38 +302,74 @@ class AiTutorService {
         return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallback) }
     }
 
+    private fun requireFirebaseAiReady() {
+        val ctx = appContext
+        if (ctx != null) {
+            if (!ensureFirebaseInitialized(ctx)) {
+                val msg = if (!hasGoogleServicesResources(ctx)) {
+                    "خدمة الذكاء الاصطناعي (Firebase) غير مهيّأة في هذه النسخة من التطبيق. تأكد من تضمين ملف app/google-services.json عند البناء لتفعيل المعلم الذكي، بينما تعمل الدروس والقاموس والبطاقات محلياً كالمعتاد."
+                } else {
+                    "تعذّر تشغيل خدمة Firebase على هذا الجهاز حالياً. تحقّق من الاتصال وأعد المحاولة."
+                }
+                throw IllegalStateException(msg)
+            }
+        }
+    }
+
     private fun createStructuredModel(
         modelName: String,
         level: ThinkingLevel,
         systemInstructionText: String,
         schema: Schema,
         maxTokens: Int = 4096,
-    ): GenerativeModel = Firebase.ai.generativeModel(
-        modelName = modelName,
-        systemInstruction = content { text(systemInstructionText) },
-        generationConfig = generationConfig {
-            responseMimeType = "application/json"
-            responseSchema = schema
-            maxOutputTokens = maxTokens
-            thinkingConfig = thinkingConfig {
-                thinkingLevel = level
-            }
-        },
-    )
+    ): GenerativeModel {
+        requireFirebaseAiReady()
+        return try {
+            Firebase.ai.generativeModel(
+                modelName = modelName,
+                systemInstruction = content { text(systemInstructionText) },
+                generationConfig = generationConfig {
+                    responseMimeType = "application/json"
+                    responseSchema = schema
+                    maxOutputTokens = maxTokens
+                    thinkingConfig = thinkingConfig {
+                        thinkingLevel = level
+                    }
+                },
+            )
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            throw IllegalStateException(
+                friendlyFirebaseAiError(e, "تعذّر تهيئة المعلم الذكي حالياً."),
+                e,
+            )
+        }
+    }
 
     private fun createChatStreamModel(
         modelName: String,
         level: ThinkingLevel,
         systemInstructionText: String,
-    ): GenerativeModel = Firebase.ai.generativeModel(
-        modelName = modelName,
-        systemInstruction = content { text(systemInstructionText) },
-        generationConfig = generationConfig {
-            thinkingConfig = thinkingConfig {
-                thinkingLevel = level
-            }
-        },
-    )
+    ): GenerativeModel {
+        requireFirebaseAiReady()
+        return try {
+            Firebase.ai.generativeModel(
+                modelName = modelName,
+                systemInstruction = content { text(systemInstructionText) },
+                generationConfig = generationConfig {
+                    thinkingConfig = thinkingConfig {
+                        thinkingLevel = level
+                    }
+                },
+            )
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            throw IllegalStateException(
+                friendlyFirebaseAiError(e, "تعذّر تهيئة المعلم الذكي حالياً."),
+                e,
+            )
+        }
+    }
 
     /**
      * Multi-turn streaming tutor reply for natural conversation UX.

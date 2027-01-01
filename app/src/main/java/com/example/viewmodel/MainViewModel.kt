@@ -3,6 +3,7 @@ package com.example.viewmodel
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.core.friendlyFirebaseAiError
 import com.example.data.AiTutorService
 import com.example.data.CurriculumRegistry
 import com.example.data.CurriculumSource
@@ -237,7 +238,7 @@ class MainViewModel(
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "AI lesson generation failed", e)
-                _feedbackMessage.value = e.localizedMessage ?: "تعذّر توليد الدرس بالذكاء الاصطناعي."
+                _feedbackMessage.value = friendlyFirebaseAiError(e, "تعذّر توليد الدرس بالذكاء الاصطناعي.")
             } finally {
                 _generatingLesson.value = false
             }

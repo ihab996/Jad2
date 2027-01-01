@@ -59,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.core.friendlyFirebaseAiError
 import com.example.data.AiTutorService
 import com.example.data.FavoritesStore
 import com.example.data.LexiconCacheStore
@@ -180,7 +181,7 @@ fun DictionaryScreen(
                 }
             }.onFailure { err ->
                 isError = true
-                statusMessage = err.message ?: "تعذّر التوليد الآن، تحقّق من الاتصال وحاول مجدداً."
+                statusMessage = friendlyFirebaseAiError(err, "تعذّر التوليد الآن، تحقّق من الاتصال وحاول مجدداً.")
             }
             isGenerating = false
         }

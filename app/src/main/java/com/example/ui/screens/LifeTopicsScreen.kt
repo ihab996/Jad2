@@ -79,6 +79,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.core.friendlyFirebaseAiError
 import com.example.data.AiTutorService
 import com.example.data.FavoritesStore
 import com.example.data.LexiconCacheStore
@@ -489,7 +490,7 @@ private fun LifeTopicDetailView(
                     )
                 }
                 val generated = result.getOrElse { err ->
-                    encounteredError = err.message ?: "تعذّر إكمال التوليد الآن، حُفظت الدفعات السابقة."
+                    encounteredError = friendlyFirebaseAiError(err, "تعذّر إكمال التوليد الآن، حُفظت الدفعات السابقة.")
                     break
                 }
                 val tagged = generated.map { it.copy(categoryAr = topic.titleAr) }

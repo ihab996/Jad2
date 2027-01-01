@@ -5,11 +5,27 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.core.OperationType
 import com.example.core.configureAppCheck
 import com.example.core.ensureFirebaseInitialized
+import com.example.core.friendlyFirebaseAiError
 import com.example.core.handleFirestoreError
+import com.example.core.hasGoogleServicesResources
 import com.example.core.safeCurrentUser
 import com.example.core.safeFirebaseAuth
 import com.example.core.safeFirestore
+import com.example.data.AiTutorService
+import com.example.data.CurriculumRegistry
+import com.example.data.GuestLearningStore
+import com.example.domain.model.CefrLevel
+import com.example.viewmodel.TutorUiState
+import com.example.viewmodel.TutorViewModel
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -74,5 +90,61 @@ class FirebaseStartupTest {
             "google-services.json must not use a placeholder project_id",
             !content.contains("remixed-project-id"),
         )
+    }
+
+    @Test
+    fun `generated Google Services resources are bundled in app context`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        assertTrue(
+            "Expected google_app_id, google_api_key, and project_id resources to be generated",
+            hasGoogleServicesResources(context),
+        )
+    }
+
+    @Test
+    fun `friendlyFirebaseAiError translates uninitialized FirebaseApp message to Arabic`() {
+        val raw = IllegalStateException(
+            "Default FirebaseApp is not initialized in this process com.aistudio.jadlang.qktvrm. Make sure to call FirebaseApp.initializeApp(Context) first.",
+        )
+        val friendly = friendlyFirebaseAiError(raw, "fallback")
+        assertTrue("Expected Arabic message mentioning google-services.json", friendly.contains("google-services.json"))
+        assertFalse("Must not leak raw English exception", friendly.contains("Default FirebaseApp is not initialized"))
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `retryLastMessage does not duplicate user message bubble`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val vm = TutorViewModel(
+                aiTutorService = AiTutorService(context),
+                learningRepo = GuestLearningStore(context),
+            )
+            val greek = CurriculumRegistry.activeLanguages.first { it.code == "el" }
+
+            vm.sendMessage(
+                userText = "أنهيت درس «أهلاً بك باليونانية» بنتيجة 100%.",
+                language = greek,
+                level = CefrLevel.A1,
+            )
+            advanceUntilIdle()
+            val userBubblesAfterFirstSend = vm.messages.value.count { it.sender == "user" }
+            assertEquals(1, userBubblesAfterFirstSend)
+
+            if (vm.uiState.value is TutorUiState.Error) {
+                vm.retryLastMessage(
+                    language = greek,
+                    level = CefrLevel.A1,
+                    weaknessContext = emptyList(),
+                )
+                advanceUntilIdle()
+                val userBubblesAfterRetry = vm.messages.value.count { it.sender == "user" }
+                assertEquals(1, userBubblesAfterRetry)
+            }
+        } finally {
+            Dispatchers.resetMain()
+        }
     }
 }

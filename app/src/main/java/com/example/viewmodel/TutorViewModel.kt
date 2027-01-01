@@ -3,6 +3,7 @@ package com.example.viewmodel
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.core.friendlyFirebaseAiError
 import com.example.data.AiTutorService
 import com.example.data.LearningStore
 import com.example.domain.model.CefrLevel
@@ -136,14 +137,21 @@ class TutorViewModel(
         weaknessContext: List<MistakeRecord> = emptyList(),
         isPronunciationAttempt: Boolean = false,
         onSpeakReply: ((String, TutorId) -> Unit)? = null,
+        appendUserBubble: Boolean = true,
     ) {
         val cleaned = userText.trim()
         if (cleaned.isEmpty()) return
+        if (_uiState.value is TutorUiState.Loading || _uiState.value is TutorUiState.Streaming) return
 
         val tutor = _selectedTutor.value
         val mode = if (isPronunciationAttempt) TutorMode.PRONUNCIATION else _selectedMode.value
         val scenario = _activeScenario.value
-        val historySnapshot = _messages.value
+        val baseMessages = if (!appendUserBubble) {
+            _messages.value.dropLastWhile { it.sender == "user" && it.text == cleaned }
+        } else {
+            _messages.value
+        }
+        val historySnapshot = baseMessages
             .filter { !it.id.startsWith("welcome_") }
             .takeLast(6)
             .map { it.sender to it.text }
@@ -151,12 +159,14 @@ class TutorViewModel(
         lastUserText = cleaned
         lastWasPronunciation = isPronunciationAttempt
 
-        _messages.value = _messages.value + TutorChatBubble(
-            id = "u_${System.currentTimeMillis()}",
-            sender = "user",
-            tutorId = tutor,
-            text = cleaned,
-        )
+        if (appendUserBubble) {
+            _messages.value = _messages.value + TutorChatBubble(
+                id = "u_${System.currentTimeMillis()}",
+                sender = "user",
+                tutorId = tutor,
+                text = cleaned,
+            )
+        }
         _uiState.value = TutorUiState.Loading
 
         viewModelScope.launch {
@@ -170,7 +180,7 @@ class TutorViewModel(
                     scenarioKey = scenario?.key,
                 ).getOrNull()?.also { currentSessionId = it }
 
-                if (sessionId != null) {
+                if (appendUserBubble && sessionId != null) {
                     learningRepo.saveTutorMessage(
                         sessionId = sessionId,
                         sender = "user",
@@ -231,7 +241,7 @@ class TutorViewModel(
             } catch (e: Exception) {
                 Log.e(TAG, "Tutor AI call failed", e)
                 _uiState.value = TutorUiState.Error(
-                    e.localizedMessage ?: "تعذّر الاتصال بالمعلم الذكي حالياً.",
+                    friendlyFirebaseAiError(e, "تعذّر الاتصال بالمعلم الذكي حالياً."),
                 )
             }
         }
@@ -252,6 +262,7 @@ class TutorViewModel(
             weaknessContext = weaknessContext,
             isPronunciationAttempt = lastWasPronunciation,
             onSpeakReply = onSpeakReply,
+            appendUserBubble = false,
         )
     }
 

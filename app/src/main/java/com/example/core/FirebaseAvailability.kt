@@ -105,3 +105,59 @@ fun safeFirestore(context: Context, databaseId: String): FirebaseFirestore? {
         null
     }
 }
+
+/**
+ * Checks whether the Google Services Gradle plugin generated the core Firebase resources
+ * (`google_app_id`, `google_api_key`, and `project_id`) into this APK.
+ */
+fun hasGoogleServicesResources(context: Context): Boolean {
+    return try {
+        val requiredKeys = listOf("google_app_id", "google_api_key", "project_id")
+        requiredKeys.all { key ->
+            val resId = context.resources.getIdentifier(key, "string", context.packageName)
+            resId != 0 && context.getString(resId).isNotBlank()
+        }
+    } catch (_: Exception) {
+        false
+    }
+}
+
+/**
+ * Converts low-level Firebase / network exceptions into clear Arabic user-facing messages.
+ */
+fun friendlyFirebaseAiError(error: Throwable, fallback: String): String {
+    val combined = generateSequence(error) { it.cause }
+        .mapNotNull { it.message }
+        .joinToString(" | ")
+        .lowercase()
+
+    return when {
+        "default firebaseapp is not initialized" in combined ||
+            "firebaseapp.initializeapp" in combined ||
+            "google_app_id" in combined ||
+            "غير مهيّأة في هذه النسخة" in combined -> {
+            "خدمة الذكاء الاصطناعي (Firebase) غير مهيّأة في هذه النسخة من التطبيق. تأكد من تضمين ملف app/google-services.json عند البناء لتفعيل المعلم الذكي، بينما تعمل الدروس والقاموس والبطاقات محلياً كالمعتاد."
+        }
+        "app check" in combined ||
+            "permission_denied" in combined ||
+            "403" in combined ||
+            "api key" in combined ||
+            "api_key" in combined -> {
+            "تعذّر التحقق من صلاحية Firebase AI (App Check أو المفتاح). تأكد من تثبيت النسخة المبنية مع app/google-services.json ومن اتصال الإنترنت."
+        }
+        "429" in combined ||
+            "quota" in combined ||
+            "resource_exhausted" in combined ||
+            "too many requests" in combined -> {
+            "تم بلوغ الحد المؤقت لاستخدام الذكاء الاصطناعي. انتظر قليلاً ثم أعد المحاولة."
+        }
+        "unable to resolve host" in combined ||
+            "failed to connect" in combined ||
+            "timeout" in combined ||
+            "network" in combined ||
+            "connection" in combined -> {
+            "لا يوجد اتصال مستقر بالإنترنت حالياً. تحقّق من الشبكة ثم أعد المحاولة."
+        }
+        else -> fallback
+    }
+}

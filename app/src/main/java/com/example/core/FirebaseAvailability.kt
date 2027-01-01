@@ -26,7 +26,11 @@ fun ensureFirebaseInitialized(context: Context): Boolean {
         val initialized = FirebaseApp.initializeApp(appContext)
         val ready = initialized != null || FirebaseApp.getApps(appContext).isNotEmpty()
         if (!ready) {
-            Log.w(FIREBASE_TAG, "FirebaseApp.initializeApp returned null; continuing without Firebase.")
+            val missing = missingGoogleServicesResources(appContext)
+            Log.w(
+                FIREBASE_TAG,
+                "FirebaseApp.initializeApp returned null (missing resources: $missing); continuing without Firebase.",
+            )
         }
         ready
     } catch (e: Exception) {
@@ -107,20 +111,33 @@ fun safeFirestore(context: Context, databaseId: String): FirebaseFirestore? {
 }
 
 /**
+ * Returns the list of required Google Services string resources missing from this APK.
+ */
+fun missingGoogleServicesResources(context: Context): List<String> {
+    val requiredKeys = listOf("google_app_id", "google_api_key", "project_id")
+    return try {
+        val packagesToCheck = listOf(context.packageName, "com.example").distinct()
+        requiredKeys.filter { key ->
+            packagesToCheck.none { pkg ->
+                val resId = context.resources.getIdentifier(key, "string", pkg)
+                resId != 0 && try {
+                    context.getString(resId).isNotBlank()
+                } catch (_: Exception) {
+                    false
+                }
+            }
+        }
+    } catch (_: Exception) {
+        requiredKeys
+    }
+}
+
+/**
  * Checks whether the Google Services Gradle plugin generated the core Firebase resources
  * (`google_app_id`, `google_api_key`, and `project_id`) into this APK.
  */
-fun hasGoogleServicesResources(context: Context): Boolean {
-    return try {
-        val requiredKeys = listOf("google_app_id", "google_api_key", "project_id")
-        requiredKeys.all { key ->
-            val resId = context.resources.getIdentifier(key, "string", context.packageName)
-            resId != 0 && context.getString(resId).isNotBlank()
-        }
-    } catch (_: Exception) {
-        false
-    }
-}
+fun hasGoogleServicesResources(context: Context): Boolean =
+    missingGoogleServicesResources(context).isEmpty()
 
 /**
  * Converts low-level Firebase / network exceptions into clear Arabic user-facing messages.

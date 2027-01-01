@@ -19,6 +19,25 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
+      - name: Verify or restore google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ ! -f app/google-services.json ]; then
+            if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+              printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+              echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON secret."
+            else
+              echo "::error::Missing app/google-services.json! Push app/google-services.json into app/ or add the GOOGLE_SERVICES_JSON repository secret so Firebase AI Tutor works."
+              exit 1
+            fi
+          fi
+          grep -q '"package_name"[[:space:]]*:[[:space:]]*"com.aistudio.jadlang.qktvrm"' app/google-services.json || {
+            echo "::error::app/google-services.json package_name does not match com.aistudio.jadlang.qktvrm"
+            exit 1
+          }
+          echo "Verified app/google-services.json matches com.aistudio.jadlang.qktvrm."
+
       - name: Generate debug keystore
         run: |
           keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"

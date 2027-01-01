@@ -65,6 +65,10 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.core.SpeechController
 import com.example.core.attemptAutoSignIn
 import com.example.core.configureAppCheck
+import com.example.core.ensureFirebaseInitialized
+import com.example.core.safeCurrentUser
+import com.example.core.safeFirebaseAuth
+import com.example.core.safeFirestore
 import com.example.core.signOut
 import com.example.data.AiTutorService
 import com.example.data.AppPreferencesStore
@@ -109,10 +113,7 @@ import com.example.ui.theme.JadTheme
 import com.example.viewmodel.MainViewModel
 import com.example.viewmodel.ProfileUiState
 import com.example.viewmodel.TutorViewModel
-import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.auth
-import com.google.firebase.firestore.FirebaseFirestore
 
 private enum class AppTab(
     val route: String,
@@ -130,8 +131,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Mandatory Step 1: Configure App Check with launch intent before Compose UI or Firebase calls
-        configureAppCheck(this, intent)
+        // Step 1: Safely initialize Firebase & App Check before Compose UI; never crash if unavailable
+        val firebaseReady = ensureFirebaseInitialized(this)
+        if (firebaseReady) {
+            configureAppCheck(this, intent)
+        }
 
         enableEdgeToEdge()
         setContent {
@@ -151,6 +155,7 @@ class MainActivity : ComponentActivity() {
                         color = MaterialTheme.colorScheme.background,
                     ) {
                         JadAppRoot(
+                            firebaseReady = firebaseReady,
                             themeMode = themeMode,
                             onChangeThemeMode = { mode ->
                                 themeMode = mode
@@ -170,6 +175,7 @@ private const val KEY_GLOBAL_THEME = "global_theme_mode"
 
 @Composable
 private fun JadAppRoot(
+    firebaseReady: Boolean,
     themeMode: AppThemeMode,
     onChangeThemeMode: (AppThemeMode) -> Unit,
 ) {
@@ -179,10 +185,21 @@ private fun JadAppRoot(
         appContext.getSharedPreferences(SESSION_PREFS, Context.MODE_PRIVATE)
     }
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val credentialManager = remember(context) {
+        try {
+            CredentialManager.create(context)
+        } catch (_: Exception) {
+            null
+        }
+    }
 
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
-    var isGuestMode by remember { mutableStateOf(sessionPrefs.getBoolean(KEY_GUEST_MODE, false)) }
+    var currentUser by remember(firebaseReady) {
+        mutableStateOf(if (firebaseReady) safeCurrentUser(appContext) else null)
+    }
+    // If Firebase is unavailable at runtime, launch smoothly into local guest mode without crashing.
+    var isGuestMode by remember(firebaseReady) {
+        mutableStateOf(sessionPrefs.getBoolean(KEY_GUEST_MODE, false) || !firebaseReady)
+    }
     var checkedAutoSignIn by remember { mutableStateOf(false) }
 
     fun setGuestFlag(enabled: Boolean) {
@@ -190,22 +207,30 @@ private fun JadAppRoot(
         sessionPrefs.edit().putBoolean(KEY_GUEST_MODE, enabled).apply()
     }
 
-    DisposableEffect(Unit) {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            val firebaseUser = auth.currentUser
-            currentUser = firebaseUser
-            if (firebaseUser != null && isGuestMode) {
-                setGuestFlag(false)
+    DisposableEffect(firebaseReady) {
+        val auth = if (firebaseReady) safeFirebaseAuth(appContext) else null
+        if (auth == null) {
+            onDispose {}
+        } else {
+            val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+                val firebaseUser = firebaseAuth.currentUser
+                currentUser = firebaseUser
+                if (firebaseUser != null && isGuestMode) {
+                    setGuestFlag(false)
+                }
             }
-        }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose {
-            Firebase.auth.removeAuthStateListener(listener)
+            auth.addAuthStateListener(listener)
+            onDispose {
+                try {
+                    auth.removeAuthStateListener(listener)
+                } catch (_: Exception) {
+                }
+            }
         }
     }
 
-    LaunchedEffect(isGuestMode) {
-        if (!checkedAutoSignIn && currentUser == null && !isGuestMode) {
+    LaunchedEffect(isGuestMode, firebaseReady) {
+        if (firebaseReady && credentialManager != null && !checkedAutoSignIn && currentUser == null && !isGuestMode) {
             checkedAutoSignIn = true
             // Let the initial frame finish SurfaceSyncGroup before triggering Play Services IPC
             withFrameNanos {}
@@ -216,7 +241,7 @@ private fun JadAppRoot(
                     credentialManager = credentialManager,
                     onAuthSuccess = {
                         setGuestFlag(false)
-                        currentUser = Firebase.auth.currentUser
+                        currentUser = safeCurrentUser(appContext)
                     },
                     onUnauthenticated = {},
                     scope = scope,
@@ -230,7 +255,7 @@ private fun JadAppRoot(
         AuthScreen(
             onAuthSuccess = {
                 setGuestFlag(false)
-                currentUser = Firebase.auth.currentUser
+                currentUser = safeCurrentUser(appContext)
             },
             onContinueAsGuest = {
                 setGuestFlag(true)
@@ -247,7 +272,7 @@ private fun JadAppRoot(
                 onChangeThemeMode = onChangeThemeMode,
                 onLinkGoogleSuccess = {
                     setGuestFlag(false)
-                    currentUser = Firebase.auth.currentUser
+                    currentUser = safeCurrentUser(appContext)
                 },
                 onSignOut = {
                     if (isGuestSession) {
@@ -256,6 +281,7 @@ private fun JadAppRoot(
                         signOut(
                             credentialManager = credentialManager,
                             scope = scope,
+                            context = appContext,
                             onSignOutComplete = {
                                 setGuestFlag(false)
                                 currentUser = null
@@ -280,20 +306,30 @@ private fun AuthenticatedJadApp(
     val context = LocalContext.current
     val appContext = context.applicationContext
 
-    val learningRepo: LearningStore = remember(appContext, isGuestSession) {
+    val firestoreDb = remember(appContext, isGuestSession) {
         if (isGuestSession) {
-            GuestLearningStore(appContext)
+            null
         } else {
-            val db = FirebaseFirestore.getInstance()
-            LearningRepository(db)
+            val dbId = try {
+                appContext.getString(R.string.firestore_database_id)
+            } catch (_: Exception) {
+                ""
+            }
+            safeFirestore(appContext, dbId)
         }
     }
-    val curriculumRepo: CurriculumSource = remember(appContext, isGuestSession) {
-        if (isGuestSession) {
+    val learningRepo: LearningStore = remember(appContext, firestoreDb) {
+        if (firestoreDb == null) {
+            GuestLearningStore(appContext)
+        } else {
+            LearningRepository(firestoreDb)
+        }
+    }
+    val curriculumRepo: CurriculumSource = remember(firestoreDb) {
+        if (firestoreDb == null) {
             LocalCurriculumSource()
         } else {
-            val db = FirebaseFirestore.getInstance()
-            HybridCurriculumRepository(db)
+            HybridCurriculumRepository(firestoreDb)
         }
     }
     val aiTutorService = remember { AiTutorService() }

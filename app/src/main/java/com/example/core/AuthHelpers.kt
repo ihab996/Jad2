@@ -39,9 +39,7 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
-import com.google.firebase.Firebase
 import com.google.firebase.auth.GoogleAuthProvider
-import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
@@ -87,7 +85,11 @@ fun attemptAutoSignIn(
     onUnauthenticated: () -> Unit,
     scope: CoroutineScope,
 ) {
-    if (Firebase.auth.currentUser != null) {
+    val auth = safeFirebaseAuth(context) ?: run {
+        onUnauthenticated()
+        return
+    }
+    if (auth.currentUser != null) {
         onAuthSuccess()
         return
     }
@@ -112,7 +114,7 @@ fun attemptAutoSignIn(
             val cred = credentialManager.getCredential(activity, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                Firebase.auth.signInWithCredential(
+                auth.signInWithCredential(
                     GoogleAuthProvider.getCredential(token, null),
                 ).await()
                 onAuthSuccess()
@@ -143,6 +145,10 @@ fun onGoogleSignInClicked(
         onAuthError("إعدادات تسجيل الدخول عبر Google غير مكتملة. أضف ملف google-services.json الصحيح إلى مجلد app.")
         return
     }
+    val auth = safeFirebaseAuth(context) ?: run {
+        onAuthError("خدمة Firebase غير متوفرة حالياً؛ يمكنك المتابعة كضيف دون إنترنت.")
+        return
+    }
     val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
     val request = GetCredentialRequest.Builder()
         .addCredentialOption(signInOption)
@@ -152,7 +158,7 @@ fun onGoogleSignInClicked(
             val cred = credentialManager.getCredential(activity, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                Firebase.auth.signInWithCredential(
+                auth.signInWithCredential(
                     GoogleAuthProvider.getCredential(token, null),
                 ).await()
                 onAuthSuccess()
@@ -172,18 +178,23 @@ fun onGoogleSignInClicked(
 }
 
 fun signOut(
-    credentialManager: CredentialManager,
+    credentialManager: CredentialManager?,
     scope: CoroutineScope,
+    context: Context? = null,
     onSignOutComplete: () -> Unit = {},
 ) {
     scope.launch {
         withContext(NonCancellable) {
             try {
-                credentialManager.clearCredentialState(ClearCredentialStateRequest())
+                credentialManager?.clearCredentialState(ClearCredentialStateRequest())
             } catch (e: Exception) {
                 Log.w("Auth", "Failed to clear credential state: ${e.message}")
             } finally {
-                Firebase.auth.signOut()
+                try {
+                    safeFirebaseAuth(context)?.signOut()
+                } catch (e: Exception) {
+                    Log.w("Auth", "Failed to sign out from Firebase: ${e.message}")
+                }
                 onSignOutComplete()
             }
         }
@@ -199,11 +210,26 @@ fun GoogleSignInButton(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val credentialManager = remember(context) {
+        try {
+            CredentialManager.create(context)
+        } catch (e: Exception) {
+            Log.w("Auth", "CredentialManager unavailable: ${e.message}")
+            null
+        }
+    }
     var isLoading by remember { mutableStateOf(false) }
 
     Button(
         onClick = {
+            if (credentialManager == null) {
+                onAuthError("خدمة تسجيل الدخول عبر Google غير متوفرة على هذا الجهاز؛ يمكنك المتابعة كضيف.")
+                return@Button
+            }
+            if (!isFirebaseAvailable(context)) {
+                onAuthError("خدمة Firebase غير متوفرة حالياً؛ يمكنك المتابعة كضيف دون إنترنت.")
+                return@Button
+            }
             isLoading = true
             onGoogleSignInClicked(
                 context = context,

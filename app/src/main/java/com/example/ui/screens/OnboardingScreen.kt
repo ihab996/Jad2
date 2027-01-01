@@ -44,8 +44,7 @@ import com.example.domain.model.TutorId
 import com.example.ui.components.CharacterAvatar
 import com.example.ui.components.tutorAccent
 import com.example.ui.components.tutorAvatarRes
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
+import com.example.core.safeCurrentUser
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -59,7 +58,7 @@ fun OnboardingScreen(
         dailyGoalMinutes: Int,
     ) -> Unit,
 ) {
-    val defaultName = remember { Firebase.auth.currentUser?.displayName.orEmpty().ifBlank { "صديق جاد" } }
+    val defaultName = remember { safeCurrentUser()?.displayName.orEmpty().ifBlank { "صديق جاد" } }
     var displayName by remember { mutableStateOf(defaultName) }
     var selectedLang by remember { mutableStateOf(languages.firstOrNull()?.code ?: "en") }
     var selectedLevel by remember { mutableStateOf(CefrLevel.A1) }
